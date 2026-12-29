@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Навигатор РФ (мкм)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100vw;height:100vh;overflow:hidden;background:#07090d;color:#e6edf3;font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;user-select:none}
+canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block;cursor:grab}
+canvas:active{cursor:grabbing}
+
+.hud{position:fixed;pointer-events:none;z-index:10;background:rgba(13,17,23,.84);backdrop-filter:blur(6px);border:1px solid rgba(48,54,61,.9);border-radius:8px;padding:8px 12px}
+.hud-int{pointer-events:auto}
+
+.top-bar{top:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;max-width:92vw}
+.pt{font-size:16px;font-weight:700;color:#fff;white-space:nowrap}
+.pd{font-size:11px;color:#8b949e}
+.ri{font-size:11px;color:#3fb950;font-family:monospace;font-weight:700;margin-top:2px}
+
+.cmp{display:flex;align-items:center;gap:8px;border-left:1px solid #30363d;padding-left:12px}
+.cr{width:32px;height:32px;border-radius:50%;border:2px solid #58a6ff;display:flex;align-items:center;justify-content:center}
+.cn{width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:12px solid #ff5e00;transform-origin:50% 65%;transition:transform .08s}
+.cd{font:800 14px monospace;color:#58a6ff}
+.cs{font-size:9px;color:#8b949e}
+
+.side{text-align:center;min-width:130px;max-width:170px}
+.s-up{top:78px;left:50%;transform:translateX(-50%)}
+.s-down{bottom:58px;left:50%;transform:translateX(-50%)}
+.s-left{left:12px;top:50%;transform:translateY(-50%)}
+.s-right{right:12px;top:50%;transform:translateY(-50%)}
+
+.slb{font-size:9px;color:#8b949e;text-transform:uppercase;letter-spacing:.8px}
+.sct{font-size:12px;font-weight:700;color:#fff;margin:1px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sum{font:800 15px monospace;color:#ff5e00}
+.ssb{font-size:9px;color:#8b949e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.zoom-box{top:12px;right:12px;display:flex;flex-direction:column;gap:4px;padding:4px}
+.mb{background:#161b22;border:1px solid #30363d;color:#e6edf3;width:30px;height:28px;border-radius:5px;font:700 12px monospace;cursor:pointer}
+.mb:hover{border-color:#ff5e00;color:#fff}
+
+.bot-bar{bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center}
+.btn{background:#21262d;border:1px solid #30363d;color:#e6edf3;padding:7px 14px;border-radius:6px;font-size:12px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:#ff5e00;color:#fff}
+.btn-go{background:#ff5e00;color:#000;font-weight:700;border:none}
+
+@media(max-width:640px){
+  .side{min-width:95px;max-width:120px;padding:5px 7px}
+  .sum{font-size:12px}
+  .s-up{top:74px}
+  .s-down{bottom:54px}
+}
+</style>
+</head>
+<body>
+
+<canvas id="cv"></canvas>
+
+<div class="hud top-bar">
+  <div>
+    <div class="pt" id="pt">—</div>
+    <div class="pd" id="pd">—</div>
+    <div class="ri" id="ri">Кликните по карте для прокладки маршрута</div>
+  </div>
+  <div class="cmp">
+    <div class="cr"><div class="cn" id="nd"></div></div>
+    <div><div class="cd" id="cd">090°</div><div class="cs" id="cs">—</div></div>
+  </div>
+</div>
+
+<div class="hud hud-int zoom-box">
+  <button class="mb" onclick="zm(1.35,W/2,H/2)">+</button>
+  <button class="mb" onclick="zm(.74,W/2,H/2)">−</button>
+  <button class="mb" onclick="rst()">РФ</button>
+</div>
+
+<div class="hud side s-up"><div class="slb">▲ Верх</div><div class="sct" id="nc">—</div><div class="sum" id="nu">0 мкм</div><div class="ssb" id="ns"></div></div>
+<div class="hud side s-left"><div class="slb">◄ Лево</div><div class="sct" id="wc">—</div><div class="sum" id="wu">0 мкм</div><div class="ssb" id="ws"></div></div>
+<div class="hud side s-right"><div class="slb">► Право</div><div class="sct" id="ec">—</div><div class="sum" id="eu">0 мкм</div><div class="ssb" id="es"></div></div>
+<div class="hud side s-down"><div class="slb">▼ Низ</div><div class="sct" id="sc">—</div><div class="sum" id="su">0 мкм</div><div class="ssb" id="ss"></div></div>
+
+<div class="hud hud-int bot-bar">
+  <button class="btn btn-go" id="driveBtn" onclick="toggleDrive()">▶ Ехать</button>
+  <button class="btn" id="followBtn" onclick="toggleFollow()">Следить: ВКЛ</button>
+  <button class="btn" onclick="clearRoute()">Сброс</button>
+  <button class="btn" onclick="useGPS()">GPS</button>
+</div>
+
+<script id="payload" type="text/plain">0KbQtdC90YLRgCDQoNCk0KHQtdCy0LXRgNC+LdCX0LDQv9Cw0LTRjtCzINCg0L7RgdGB0LjQuHzQn9C+0LLQvtC70LbRjNC1fNCj0YDQsNC7fNCh0LjQsdC40YDRjHzQlNCw0LvRjNC90LjQuSDQktC+0YHRgtC+0LrQoNCz0YPRgdGB0LrQuNC5INCh0LXQstC10YA=
+0JzQvtGB0LrQstCw|0|55755|37617|1;0KLQstC10YDRjA==|0|56858|35911|0;0KLRg9C70LA=|0|54193|37617|0;0K/RgNC+0YHQu9Cw0LLQu9GM|0|57626|39884|0;0JLQu9Cw0LTQuNC80LjRgA==|0|56129|40406|0;0JLQvtGA0L7QvdC10LY=|0|51672|39200|1;0JHQtdC70LPQvtGA0L7QtA==|0|50595|36587|0;0KHQvNC+0LvQtdC90YHQug==|0|54782|32045|0;0KHQsNC90LrRgi3Qn9C10YLQtdGA0LHRg9GA0LM=|1|59938|30314|1;0JLQtdC70LjQutC40Lkg0J3QvtCy0LPQvtGA0L7QtA==|1|58521|31275|0;0J/QtdGC0YDQvtC30LDQstC+0LTRgdC6|1|61785|34346|0;0JrQsNC70LjQvdC40L3Qs9GA0LDQtA==|1|54710|20510|1;0JzRg9GA0LzQsNC90YHQug==|7|68970|33086|1;0JDRgNGF0LDQvdCz0LXQu9GM0YHQug==|7|64540|40543|1;0JLQvtC70L7Qs9C00LA=|7|59220|39891|0;0KDQvtGB0YLQvtCyLdC90LAt0JTQvtC90YM=|2|47235|39701|1;0JrRgNCw0YHQvdC+0LTQsNGA|2|45035|38975|1;0KHQvtGH0Lg=|2|43585|39723|1;0JzQsNGF0LDRh9C60LDQu9Cw|2|42984|47504|1;0J3QuNC20L3QuNC5INCd0L7QstCz0L7RgNC+0LQ=|3|56326|44005|1;0JrQsNC30LDQvdGM|3|55796|49106|1;0KHQsNC80LDRgNCw|3|53195|50100|1;0KHQsNGA0LDRgtC+0LI=|3|51533|46034|0;0JLQvtC70LPQvtCz0YDQsNC0|3|48708|44513|1;0JDRgdGC0YDQsNGF0LDQvdGM|3|46347|48030|0;0J/QtdGA0LzRjA==|4|58010|56250|1;0KPRhNCw|4|54735|55958|1;0JXQutCw0YLQtdGA0LjQvdCx0YPRgNCz|4|56838|60605|1;0KfQtdC70Y/QsdC40L3RgdC6|4|55164|61436|1;0KLRjtC80LXQvdGM|5|57152|65527|0;0J7QvNGB0Lo=|5|54989|73368|1;0J3QvtCy0L7RgdC40LHQuNGA0YHQug==|5|55008|82935|1;0JrRgNCw0YHQvdC+0Y/RgNGB0Lo=|5|56015|92893|1;0JjRgNC60YPRgtGB0Lo=|5|52286|104280|1;0KPQu9Cw0L0t0KPQtNGN|6|51833|107584|0;0KfQuNGC0LA=|6|52033|113500|0;0K/QutGD0YLRgdC6|6|62035|129733|1;0JHQu9Cw0LPQvtCy0LXRidC10L3RgdC6|6|50290|127527|0;0KXQsNCx0LDRgNC+0LLRgdC6|6|48480|135071|1;0JLQu9Cw0LTQuNCy0L7RgdGC0L7Qug==|6|43115|131885|1;0K7QttC90L4t0KHQsNGF0LDQu9C40L3RgdC6|6|46959|142738|0;0JzQsNCz0LDQtNCw0L0=|6|59561|150808|0;0J/QtdGC0YDQvtC/0LDQstC70L7QstGB0Lot0JrQsNC80YfQsNGC0YHQutC40Lk=|6|53024|158643|1
+3761:5575,3685:5558,3603:5550,3512:5535,3429:5521,3335:5508,3204:5478,3115:5468;3761:5575,3742:5589,3672:5633,3591:5685,3496:5704,3456:5758,3325:5798,3240:5826,3127:5852,3085:5912,3031:5993,3145:6012,3260:6045,3355:6073,3434:6178,3420:6220,3445:6291,3431:6374,3458:6495,3345:6615,3241:6715,3338:6758,3296:6793,3328:6855,3308:6897;3761:5575,3813:5631,3885:5673,3941:5719,3988:5762,4018:5818,3989:5922,4025:5995,4115:6045,4210:6106,4290:6195,4271:6285,4178:6348,4085:6412,4054:6454,3983:6456;3761:5575,3795:5580,3844:5585,3917:5592,4040:5612,4132:5621,4269:5620,4400:5632,4502:5603,4625:5595,4724:5613,4820:5592,4912:5579,5045:5568,5140:5565,5205:5576,5232:5574,5368:5542,5485:5512,5595:5473;3761:5575,3825:5542,3876:5508,3973:5462,4085:5425,4283:5408,4390:5365,4500:5319,4658:5315,4765:5311,4846:5315,4942:5351,5010:5319,5145:5365,5255:5412,5348:5448,5470:5462,5595:5473,5712:5492,5845:5508,5967:5516,6011:5504,6140:5516;4912:5579,5075:5622,5215:5665,5320:5685,5445:5735,5625:5801,5694:5743,5845:5715,5995:5692,6060:5683,6205:5695,6375:5708,6553:5715,6715:5665,6948:5611,7125:5562,7245:5525,7336:5498;6140:5516,6325:5532,6534:5544,6745:5525,6914:5488,7120:5492,7336:5498,7545:5518,7720:5532,7835:5536,8045:5518,8293:5500,8440:5565,8608:5535,8775:5621,8925:5622,9050:5627,9286:5601,9445:5595,9571:5620,9725:5602,9800:5593,9902:5490,10058:5456,10204:5392,10325:5312,10428:5228;10428:5228,10370:5166,10485:5148,10586:5172,10685:5205,10758:5183,10884:5128,11045:5145,11215:5178,11350:5203,11525:5225,11701:5252,11845:5312,11976:5373,12185:5395,12394:5398,12578:5346,12767:5200,12814:5138,12847:5092,12752:5029,12847:5092,12945:5025,13008:4942,13155:4902,13292:4879,13415:4862,13507:4848;13507:4848,13475:4753,13426:4681,13430:4648,13372:4592,13345:4525,13281:4459,13195:4380,13188:4311;12394:5398,12472:5515,12472:5666,12538:5860,12626:5896,12815:6045,12925:6135,12973:6203,13245:6235,13555:6265,13895:6312,14323:6456,14585:6365,14814:6278,14962:6224,15045:6095,15080:5956;3761:5575,3807:5488,3811:5314,3850:5262,3892:5239,3920:5167,3962:5095,4011:5045,4055:4993,4039:4892,4026:4832,4022:4770,3970:4723,3963:4655,3978:4613,3945:4546,3897:4503,3913:4463,3870:4431,3885:4422,3907:4410,3933:4391,3952:4375,3972:4358;3761:5575,3744:5491,3761:5419,3729:5371,3657:5328,3606:5296,3576:5268,3586:5209,3619:5173,3627:5121,3658:5059;4045:5405,4144:5273,4208:5136,4267:5052,4323:5006,4398:4930,4451:4870,4476:4847,4611:4806,4702:4724,4803:4634,4745:4525,4671:4385,4658:4325,4750:4298,4829:4206;4846:5315,4810:5249,4778:5202,4738:5204,4603:5153,4540:5008,4451:4870</script>
+
+<script>
+const UM_KM = 100;
+const dec = s => new TextDecoder().decode(Uint8Array.from(atob(s), c => c.charCodeAt(0)));
+const [rgB64, ctRaw, rdRaw] = document.getElementById('payload').textContent.trim().split('\n');
+const RG = dec(rgB64).split('|');
+const rows = ctRaw.split(';');
+const N = rows.length;
+const NM = new Array(N), RI = new Uint16Array(N), LT = new Float32Array(N), LN = new Float32Array(N), HB = new Uint8Array(N);
+
+for (let i = 0; i < N; i++) {
+  const p = rows[i].split('|');
+  NM[i] = dec(p[0]);
+  RI[i] = +p[1];
+  LT[i] = +p[2] / 1000;
+  LN[i] = +p[3] / 1000;
+  HB[i] = +p[4];
+}
+
+function smoothLine(pts, segs = 5) {
+  if (pts.length < 3) return pts;
+  const out = [pts[0]];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    for (let s = 1; s <= segs; s++) {
+      const t = s / segs, t2 = t * t, t3 = t2 * t;
+      const x = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
+      const y = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+      out.push([x, y]);
+    }
+  }
+  return out;
+}
+
+const ROADS = rdRaw.split(';').map(l => smoothLine(l.split(',').map(p => {
+  const [x, y] = p.split(':');
+  return [+x / 100, +y / 100];
+}), 5));
+
+function km(ln1, lt1, ln2, lt2) {
+  const R = 6371, d = Math.PI / 180, dLt = (lt2 - lt1) * d, dLn = (ln2 - ln1) * d;
+  const a = Math.sin(dLt / 2) ** 2 + Math.cos(lt1 * d) * Math.cos(lt2 * d) * Math.sin(dLn / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+const nodes = [], adj = [], nodeMap = new Map();
+function getNode(ln, lt) {
+  const k = `${ln.toFixed(2)},${lt.toFixed(2)}`;
+  if (!nodeMap.has(k)) { nodeMap.set(k, nodes.length); nodes.push([ln, lt]); adj.push([]); }
+  return nodeMap.get(k);
+}
+for (const line of ROADS) {
+  for (let i = 0; i < line.length - 1; i++) {
+    const u = getNode(line[i][0], line[i][1]), v = getNode(line[i + 1][0], line[i + 1][1]);
+    if (u === v) continue;
+    const d = km(line[i][0], line[i][1], line[i + 1][0], line[i + 1][1]);
+    adj[u].push([v, d]); adj[v].push([u, d]);
+  }
+}
+
+function nearestNode(ln, lt) {
+  let best = 0, bd = 1e9;
+  for (let i = 0; i < nodes.length; i++) {
+    const d = km(ln, lt, nodes[i][0], nodes[i][1]);
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+
+function buildRoute(fromLn, fromLt, toLn, toLt) {
+  const s = nearestNode(fromLn, fromLt), e = nearestNode(toLn, toLt);
+  const dist = new Float64Array(nodes.length).fill(1e9), prev = new Int32Array(nodes.length).fill(-1), vis = new Uint8Array(nodes.length);
+  dist[s] = 0;
+  for (let step = 0; step < nodes.length; step++) {
+    let u = -1, best = 1e9;
+    for (let i = 0; i < nodes.length; i++) if (!vis[i] && dist[i] < best) { best = dist[i]; u = i; }
+    if (u < 0 || u === e) break;
+    vis[u] = 1;
+    for (const [v, w] of adj[u]) if (dist[u] + w < dist[v]) { dist[v] = dist[u] + w; prev[v] = u; }
+  }
+  const path = [[toLn, toLt]];
+  let cur = e;
+  while (cur !== -1) { path.push(nodes[cur]); cur = prev[cur]; }
+  path.push([fromLn, fromLt]);
+  return path.reverse();
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let W = 1280, H = 720;
+const MIN_LN = 19, MAX_LN = 162, MIN_LT = 41, MAX_LT = 71;
+let cam = { s: 1, x: 0, y: 0 }, car = { ln: 39.723, lt: 43.585, h: 0 }, route = [], targetName = "", driving = false, follow = true;
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drw();
+}
+window.addEventListener('resize', resize);
+
+function b2p(ln, lt) {
+  const padX = W * 0.08, padY = H * 0.16;
+  const aw = W - padX * 2, ah = H - padY * 2;
+  return [
+    padX + ((ln - MIN_LN) / (MAX_LN - MIN_LN)) * aw,
+    padY + ah - ((lt - MIN_LT) / (MAX_LT - MIN_LT)) * ah
+  ];
+}
+function p2b(bx, by) {
+  const padX = W * 0.08, padY = H * 0.16;
+  const aw = W - padX * 2, ah = H - padY * 2;
+  return [
+    MIN_LN + ((bx - padX) / aw) * (MAX_LN - MIN_LN),
+    MIN_LT + ((padY + ah - by) / ah) * (MAX_LT - MIN_LT)
+  ];
+}
+const g2s = (ln, lt) => { const [bx, by] = b2p(ln, lt); return [bx * cam.s + cam.x, by * cam.s + cam.y]; };
+const s2g = (sx, sy) => p2b((sx - cam.x) / cam.s, (sy - cam.y) / cam.s);
+
+function zm(f, cx, cy) {
+  const ns = Math.max(.7, Math.min(40, cam.s * f)), r = ns / cam.s;
+  cam.x = cx - (cx - cam.x) * r; cam.y = cy - (cy - cam.y) * r; cam.s = ns; drw();
+}
+function rst() { cam = { s: 1, x: 0, y: 0 }; drw(); }
+
+const um = k => `${Math.round(k * UM_KM).toLocaleString('ru-RU')} мкм`;
+const az = (dLn, dLt) => (Math.round(Math.atan2(dLn * Math.cos(car.lt * Math.PI / 180), dLt) * 180 / Math.PI) + 360) % 360;
+const rb = d => ["СЕВЕР", "СЕВ-ВОСТОК", "ВОСТОК", "ЮГО-ВОСТОК", "ЮГ", "ЮГО-ЗАПАД", "ЗАПАД", "СЕВ-ЗАПАД"][Math.round(d / 45) % 8];
+
+function routeRemainingKm() {
+  if (route.length < 2) return 0;
+  let total = km(car.ln, car.lt, route[1][0], route[1][1]);
+  for (let i = 1; i < route.length - 1; i++) total += km(route[i][0], route[i][1], route[i + 1][0], route[i + 1][1]);
+  return total;
+}
+
+function drw() {
+  ctx.clearRect(0, 0, W, H);
+
+  ctx.strokeStyle = "rgba(48,54,61,0.22)";
+  ctx.lineWidth = 1;
+  const step = 80 * (cam.s > 2 ? 1.5 : 1);
+  for (let x = (cam.x % step); x < W; x += step) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = (cam.y % step); y < H; y += step) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+  ctx.strokeStyle = "#364356";
+  ctx.lineWidth = Math.max(1.8, Math.min(4.5, 2 * Math.sqrt(cam.s)));
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  for (const l of ROADS) {
+    ctx.beginPath();
+    for (let i = 0; i < l.length; i++) {
+      const [px, py] = g2s(l[i][0], l[i][1]);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+
+  if (route.length > 1) {
+    ctx.strokeStyle = "#58a6ff";
+    ctx.lineWidth = Math.max(3, Math.min(6, 3.2 * Math.sqrt(cam.s)));
+    ctx.beginPath();
+    const [sx, sy] = g2s(car.ln, car.lt);
+    ctx.moveTo(sx, sy);
+    for (let i = 1; i < route.length; i++) {
+      const [px, py] = g2s(route[i][0], route[i][1]);
+      ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    const [fx, fy] = g2s(route[route.length - 1][0], route[route.length - 1][1]);
+    ctx.fillStyle = "#3fb950";
+    ctx.beginPath(); ctx.arc(fx, fy, 5, 0, 6.28); ctx.fill();
+  }
+
+  ctx.font = "11px sans-serif";
+  for (let i = 0; i < N; i++) {
+    const h = HB[i] === 1; if (!h && cam.s < 1.8) continue;
+    const [px, py] = g2s(LN[i], LT[i]);
+    if (px < -40 || px > W + 40 || py < -20 || py > H + 20) continue;
+    ctx.fillStyle = h ? "#8b949e" : "#484f58";
+    ctx.beginPath(); ctx.arc(px, py, h ? 2.8 : 1.8, 0, 6.28); ctx.fill();
+    if (h || cam.s >= 2.6) { ctx.fillStyle = "#c9d1d9"; ctx.fillText(NM[i], px + 6, py + 4); }
+  }
+
+  const [tx, ty] = g2s(car.ln, car.lt);
+  ctx.save(); ctx.translate(tx, ty); ctx.rotate(car.h * Math.PI / 180);
+  ctx.fillStyle = "rgba(88,166,255,0.22)";
+  ctx.beginPath(); ctx.moveTo(-4, -8); ctx.lineTo(-12, -26); ctx.lineTo(12, -26); ctx.lineTo(4, -8); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#ff5e00"; ctx.beginPath(); ctx.roundRect(-4.5, -8, 9, 16, 2.5); ctx.fill();
+  ctx.fillStyle = "#0d1117"; ctx.fillRect(-3, -4.5, 6, 3.5);
+  ctx.restore();
+}
+
+function upd() {
+  let ci = 0, ck = 1e9, ni = -1, nk = 1e9, nfi = -1, nfk = 0, si = -1, sk = 1e9, sfi = -1, sfk = 0;
+  let wi = -1, wk = 1e9, wfi = -1, wfk = 0, ei = -1, ek = 1e9, efi = -1, efk = 0;
+  const cl = Math.cos(car.lt * Math.PI / 180);
+  for (let i = 0; i < N; i++) {
+    const k = km(car.ln, car.lt, LN[i], LT[i]);
+    if (k < ck) { ck = k; ci = i; }
+    const dLt = LT[i] - car.lt, dx = (LN[i] - car.ln) * cl, h = HB[i] === 1;
+    if (Math.abs(dLt) >= Math.abs(dx)) {
+      if (dLt > 0) { if (k < nk) { nk = k; ni = i; } if (h && k > nfk) { nfk = k; nfi = i; } }
+      else if (dLt < 0) { if (k < sk) { sk = k; si = i; } if (h && k > sfk) { sfk = k; sfi = i; } }
+    } else {
+      if (dx < 0) { if (k < wk) { wk = k; wi = i; } if (h && k > wfk) { wfk = k; wfi = i; } }
+      else if (dx > 0) { if (k < ek) { ek = k; ei = i; } if (h && k > efk) { efk = k; efi = i; } }
+    }
+  }
+  document.getElementById('pt').textContent = ck <= 15 ? NM[ci] : `${NM[ci]} (${um(ck)})`;
+  document.getElementById('pd').textContent = RG[RI[ci]] || "";
+  const rem = routeRemainingKm();
+  document.getElementById('ri').textContent = route.length > 1 ? `Маршрут → ${targetName}: ${um(rem)}` : "Кликните по карте для прокладки маршрута";
+  const ss = (p, i, k, fi, fk) => {
+    document.getElementById(p + 'c').textContent = i >= 0 ? NM[i] : "—";
+    document.getElementById(p + 'u').textContent = i >= 0 ? um(k) : "—";
+    document.getElementById(p + 's').textContent = (fi >= 0 && fi !== i) ? `${NM[fi]} (${um(fk)})` : "";
+  };
+  ss('n', ni, nk, nfi, nfk); ss('s', si, sk, sfi, sfk); ss('w', wi, wk, wfi, wfk); ss('e', ei, ek, efi, efk);
+  document.getElementById('cd').textContent = `${String(car.h).padStart(3, '0')}°`;
+  document.getElementById('cs').textContent = rb(car.h);
+  document.getElementById('nd').style.transform = `rotate(${car.h}deg)`;
+
+  if (follow && driving) {
+    const [bx, by] = b2p(car.ln, car.lt);
+    cam.x = W / 2 - bx * cam.s;
+    cam.y = H / 2 - by * cam.s;
+  }
+  drw();
+}
+
+function setDestination(ln, lt, label) {
+  targetName = label;
+  route = buildRoute(car.ln, car.lt, ln, lt);
+  if (route.length > 1) car.h = az(route[1][0] - car.ln, route[1][1] - car.lt);
+  upd();
+}
+
+function clearRoute() {
+  driving = false;
+  route = [];
+  targetName = "";
+  document.getElementById('driveBtn').textContent = "▶ Ехать";
+  upd();
+}
+
+function toggleFollow() {
+  follow = !follow;
+  document.getElementById('followBtn').textContent = follow ? "Следить: ВКЛ" : "Следить: ВЫКЛ";
+}
+
+function toggleDrive() {
+  if (route.length < 2) return;
+  driving = !driving;
+  document.getElementById('driveBtn').textContent = driving ? "⏸ Стоп" : "▶ Ехать";
+}
+
+setInterval(() => {
+  if (!driving || route.length < 2) return;
+  const next = route[1], dLn = next[0] - car.ln, dLt = next[1] - car.lt, dist = Math.hypot(dLn, dLt), step = 0.12;
+  if (dist <= step) {
+    car.ln = next[0]; car.lt = next[1]; route.splice(1, 1);
+    if (route.length < 2) { driving = false; document.getElementById('driveBtn').textContent = "▶ Ехать"; }
+  } else {
+    car.h = az(dLn, dLt); car.ln += (dLn / dist) * step; car.lt += (dLt / dist) * step;
+  }
+  upd();
+}, 40);
+
+window.addEventListener('keydown', e => {
+  let dLn = 0, dLt = 0, st = 0.5 / Math.sqrt(cam.s);
+  if (e.key === 'ArrowUp') dLt = st;
+  if (e.key === 'ArrowDown') dLt = -st;
+  if (e.key === 'ArrowLeft') dLn = -st;
+  if (e.key === 'ArrowRight') dLn = st;
+  if (dLn || dLt) {
+    car.h = az(dLn, dLt);
+    car.ln += dLn; car.lt += dLt;
+    upd();
+  }
+});
+
+function useGPS() {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.watchPosition(p => {
+    const nLn = p.coords.longitude, nLt = p.coords.latitude;
+    if (Math.hypot(nLn - car.ln, nLt - car.lt) > 0.001) car.h = az(nLn - car.ln, nLt - car.lt);
+    car.ln = nLn; car.lt = nLt;
+    if (route.length > 1) route[0] = [car.ln, car.lt];
+    upd();
+  });
+}
+
+let dr = false, md = 0, lx = 0, ly = 0;
+cv.addEventListener('pointerdown', e => { dr = true; md = 0; lx = e.clientX; ly = e.clientY; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => {
+  if (!dr) return;
+  const dx = e.clientX - lx, dy = e.clientY - ly; md += Math.hypot(dx, dy); lx = e.clientX; ly = e.clientY;
+  cam.x += dx; cam.y += dy; drw();
+});
+cv.addEventListener('pointerup', e => {
+  if (!dr) return; dr = false;
+  if (md < 5) {
+    const [nLn, nLt] = s2g(e.clientX, e.clientY);
+    let label = "Точка на карте";
+    for (let i = 0; i < N; i++) {
+      if (km(nLn, nLt, LN[i], LT[i]) < 45) { label = NM[i]; break; }
+    }
+    setDestination(nLn, nLt, label);
+  }
+});
+cv.addEventListener('wheel', e => { e.preventDefault(); zm(e.deltaY < 0 ? 1.25 : .8, e.clientX, e.clientY); }, { passive: false });
+
+resize();
+upd();
+</script>
+</body>
+</html>
+
